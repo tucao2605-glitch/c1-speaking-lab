@@ -4,7 +4,7 @@ window.APP_CONFIG = {
   APPS_SCRIPT_URL: "",
   // Link khảo sát (Google Form). Để trống thì web không hiện nút khảo sát.
   SURVEY_PRE_URL: "https://docs.google.com/forms/d/e/1FAIpQLSe6mxUFgx2E_d12X1fhcEwYpJ2S3YsaoRamlNw_fmdQxAH9HA/viewform",   // khảo sát đầu kỳ
-  SURVEY_POST_URL: "https://docs.google.com/forms/d/13Wzsxm4Dx3t6arDYNeS1i0HM0rPGhaj4GtFMIY48j8A/viewform",  // khảo sát cuối kỳ
+  SURVEY_POST_URL: "https://docs.google.com/forms/d/e/1FAIpQLSeSGCdtvBQ8uUqiTS8jFA8DO0JyY1W7I9BYPr_W97k8Y-xt2Q/viewform",  // khảo sát cuối kỳ
   SURVEY_POST_FROM_WEEK: 10, // từ tuần này trở đi mới hiện khảo sát cuối kỳ
   // Mặc định khi chạy thử (khi có Apps Script, ngày bắt đầu lấy theo từng lớp trong tab classes)
   DEFAULT_START: "2026-12-21",
