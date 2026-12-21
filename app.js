@@ -126,6 +126,26 @@
     });
   }
 
+  /* ---------- question audio (browser text-to-speech) ---------- */
+  const TTS = "speechSynthesis" in window && typeof SpeechSynthesisUtterance !== "undefined";
+  function pickVoice() {
+    const v = TTS ? speechSynthesis.getVoices() : [];
+    return v.find(x => /en[-_]GB/i.test(x.lang) && /google|natural|online/i.test(x.name)) || v.find(x => /en[-_]GB/i.test(x.lang)) || v.find(x => /^en/i.test(x.lang)) || null;
+  }
+  if (TTS) { speechSynthesis.getVoices(); speechSynthesis.onvoiceschanged = () => speechSynthesis.getVoices(); }
+  function say(text) {
+    return new Promise(res => {
+      if (!TTS) return res();
+      speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(text); const v = pickVoice();
+      if (v) u.voice = v; u.lang = v ? v.lang : "en-GB"; u.rate = 0.92;
+      let done = false; const end = () => { if (!done) { done = true; clearTimeout(safety); res(); } };
+      const safety = setTimeout(end, Math.max(5000, text.split(/\s+/).length * 650 + 2000));
+      u.onend = end; u.onerror = end;
+      speechSynthesis.speak(u);
+    });
+  }
+
   /* ---------- metrics & rule-based feedback ---------- */
   const FILLERS = ["um", "umm", "uh", "er", "erm", "ah", "hmm", "you know", "i mean", "kind of", "sort of", "like", "actually", "basically"];
   const STOP = new Set("i me my we our you your he she it its they them their a an the and or but so because if then to of in on at for with from by as is are was were be been being have has had do does did not no yes this that these those there here what which who when where why how can could would should will just also very really about up out more some any all one".split(" "));
@@ -309,13 +329,14 @@
   }
 
   function runPractice(P) {
-    let idx = -1, timer = null, hintsOpened = 0, notes = "";
+    let idx = -1, timer = null, hintsOpened = 0, notes = "", qShown = 0, tPaused = false;
+    const canShow = P.mode !== "full";
     const required = P.plan.reduce((a, s) => a + s.target, 0);
     const allHints = new Set();
     const parts = [...new Set(P.plan.map(s => s.part))];
     app.innerHTML = `<div class="card" id="stage"></div><div class="card"><div class="muted">Live transcript (for self-checking only)</div><div class="live" id="live">${S.settings.asr && SR ? "…" : "Speech-to-text is off or not supported in this browser. Your recording still counts."}</div>
       <p><button class="btn red small" id="cancel">Cancel attempt</button></p></div>`;
-    $("#cancel").onclick = async () => { if (confirmBox("Cancel this attempt? It will not be saved.")) { clearInterval(timer); await stopRecording(); home(); } };
+    $("#cancel").onclick = async () => { if (confirmBox("Cancel this attempt? It will not be saved.")) { clearInterval(timer); if (TTS) speechSynthesis.cancel(); await stopRecording(); home(); } };
 
     function hintBox(step) {
       const h = hintsFor(step.part, step.part === 3 && P.card ? Object.assign({}, step.q, { week: P.card.week }) : step.q);
@@ -347,24 +368,54 @@
         return;
       }
       if (!rec || idx === 0) {
-        st.innerHTML = `<div class="phase">${label}</div>${qHtml(step)}${hintBox(step)}<p><button class="btn" id="startTalk">🎙 Start speaking</button></p><p class="muted">The microphone starts when you press the button. Answer as you would in the exam.</p>`;
+        const listenFirst = step.part !== 2 && TTS;
+        st.innerHTML = listenFirst
+          ? `<div class="phase">${label}</div><div class="qhidden">🎧 You will <b>hear</b> each question instead of reading it, as in a real speaking test.${canShow ? " If you need to, you can show the question on screen after listening." : " In the mock test the questions stay hidden until you finish."}</div>
+            <p class="muted">Turn your volume up. Press Start: the question is read aloud, then the microphone turns on and the timer starts. Headphones help stop the question being picked up by the microphone.</p>${P.mode === "full" ? "" : hintBox(step)}<p><button class="btn" id="startTalk">▶ Start</button></p>`
+          : `<div class="phase">${label}</div>${qHtml(step)}${hintBox(step)}<p><button class="btn" id="startTalk">🎙 Start speaking</button></p><p class="muted">The microphone starts when you press the button. Answer as you would in the exam.</p>`;
         bindHint(); $("#startTalk").onclick = () => speak(step, label);
       } else speak(step, label);
     }
     async function speak(step, label) {
       clearInterval(timer);
-      try { if (!rec) await startRecording(); else resumeRecording(); }
-      catch (e) { $("#stage").innerHTML = `<div class="warnbox">Microphone not available: ${esc(e.message)}. Please allow microphone access and use Chrome or Edge.</div><button class="btn" data-go="home">Back</button>`; return; }
-      rec.onUpdate = () => { $("#live").textContent = (rec.finals.join(" ") + " " + rec.interim).trim() || "…"; };
-      let t = 0;
-      const hb = step.part !== 2 ? hintBox(step) : `<button class="btn ghost small" id="hbtn">Show hints</button><div class="hints hidden" id="hbox">${$("#hbox") ? $("#hbox").innerHTML : ""}</div>`;
-      $("#stage").innerHTML = `<div class="phase"><span class="rec-dot"></span>${label} · Speaking</div>${qHtml(step)}
+      const listen = step.part !== 2 && TTS;
+      const startMic = async () => { if (!rec) await startRecording(); else resumeRecording(); };
+      const micFail = e => { $("#stage").innerHTML = `<div class="warnbox">Microphone not available: ${esc(e.message)}. Please allow microphone access and use Chrome or Edge.</div><button class="btn" data-go="home">Back</button>`; };
+      if (listen) { if (rec) pauseRecording(); }
+      else { try { await startMic(); } catch (e) { return micFail(e); } }
+      let t = 0; tPaused = false;
+      const hb = step.part === 2 ? `<button class="btn ghost small" id="hbtn">Show hints</button><div class="hints hidden" id="hbox">${$("#hbox") ? $("#hbox").innerHTML : ""}</div>` : (P.mode === "full" ? "" : hintBox(step));
+      const qArea = listen
+        ? `<div id="qa"><div class="qhidden">🎧 Question ${P.plan.filter((s, i) => i <= idx && s.part === step.part).length} – listen carefully</div></div>
+           <p><button class="btn ghost small" id="rep">🔊 Listen again</button> ${canShow ? `<button class="btn ghost small" id="show">👁 Show question</button>` : ""}</p>`
+        : qHtml(step);
+      $("#stage").innerHTML = `<div class="phase" id="ph">${listen ? "🔊 " + label + " · Listening…" : `<span class="rec-dot"></span>${label} · Speaking`}</div>${qArea}
         ${step.part === 2 && notes ? `<p class="muted">Your notes: ${esc(notes)}</p>` : ""}
         <div class="timer" id="tm">0:00</div><div class="muted">Target ${fmt(step.target)} · maximum ${fmt(step.limit)}</div>${hb}
         <p><button class="btn" id="done">${idx + 1 < P.plan.length ? "Next question →" : "Finish"}</button></p>`;
       bindHint();
-      $("#done").onclick = next;
-      timer = setInterval(() => { t++; const el = $("#tm"); if (!el) return; el.textContent = fmt(t); el.classList.toggle("warn", t >= step.limit - 10); if (t >= step.limit) next(); }, 1000);
+      $("#done").onclick = () => { if (TTS) speechSynthesis.cancel(); next(); };
+      const speaking = () => { const ph = $("#ph"); if (ph) ph.innerHTML = `<span class="rec-dot"></span>${label} · Speaking`; };
+      const tick = () => { if (tPaused) return; t++; const el = $("#tm"); if (!el) return; el.textContent = fmt(t); el.classList.toggle("warn", t >= step.limit - 10); if (t >= step.limit) next(); };
+      if (listen) {
+        const rb = $("#rep"), sb = $("#show"), db = $("#done");
+        const busy = on => { [rb, sb, db].forEach(x => x && (x.disabled = on)); };
+        if (sb) sb.onclick = () => { $("#qa").innerHTML = qHtml(step); qShown++; sb.remove(); };
+        busy(true); await say(step.q.text); busy(false);
+        if (P.plan[idx] !== step) return;
+        try { await startMic(); } catch (e) { return micFail(e); }
+        rec.onUpdate = () => { $("#live").textContent = (rec.finals.join(" ") + " " + rec.interim).trim() || "…"; };
+        speaking();
+        rb.onclick = async () => {
+          tPaused = true; pauseRecording(); busy(true); const ph = $("#ph"); if (ph) ph.innerHTML = `🔊 ${label} · Listening again… (timer paused)`;
+          await say(step.q.text);
+          if (P.plan[idx] !== step) return;
+          busy(false); resumeRecording(); speaking(); tPaused = false;
+        };
+      } else {
+        rec.onUpdate = () => { $("#live").textContent = (rec.finals.join(" ") + " " + rec.interim).trim() || "…"; };
+      }
+      timer = setInterval(tick, 1000);
     }
     async function finish() {
       clearInterval(timer);
@@ -384,7 +435,8 @@
       const valid = r.seconds >= CFG.MIN_RATIO * required;
       const model = P.card && BANK.modelAnswers[P.card.id];
       const crit = [["content", "Content", "Answers every part of the question and develops ideas fully"], ["coherence", "Coherence & fluency", "Speaks at length, links ideas logically, little hesitation"], ["pronunciation", "Pronunciation", "Clear, natural stress and intonation; easy to understand"], ["vocabulary", "Vocabulary", "Wide, precise range incl. less common words and collocations"], ["grammar", "Grammar", "Varied complex structures, mostly error-free"]];
-      $("#stage").innerHTML = `<h2>Feedback</h2>
+      const qList = `<details class="qlist" ${P.mode === "full" ? "open" : ""}><summary><b>${P.mode === "full" ? "The questions in this mock test" : "Questions in this attempt"}</b></summary><ol>${P.plan.map(s => `<li><span class="muted">Part ${s.part}:</span> ${esc(s.q.text)}${s.part === 2 && s.q.bullets ? `<ul>${s.q.bullets.map(b => `<li>${esc(b)}</li>`).join("")}</ul>` : ""}</li>`).join("")}</ol></details>`;
+      $("#stage").innerHTML = `<h2>Feedback</h2>${qList}
         <div class="stats"><div class="stat"><b>${fmt(m.seconds)}</b><span>speaking time (target ${fmt(required)})</span></div>
         <div class="stat"><b>${m.words}</b><span>words recognised</span></div><div class="stat"><b>${m.words > 20 ? m.wpm : "–"}</b><span>words per minute</span></div>
         <div class="stat"><b>${m.words > 20 ? m.fillerRate : "–"}</b><span>fillers per 100 words</span></div><div class="stat"><b>${m.used.length}</b><span>hint phrases used</span></div></div>
@@ -401,7 +453,7 @@
         const sa = {}; for (const [k] of crit) { const v = $("#sa_" + k).value; if (v === "") return toast("Please complete all five self-assessment scores."); sa[k] = +v; }
         const conf = $("#conf").value, goal = $("#goal").value.trim();
         if (!conf || goal.length < 5) return toast("Please add your confidence rating and one goal.");
-        const sess = { id: "S" + Date.now(), time: Date.now(), week: P.week, mode: P.mode, p2timing: P.plan.some(s => s.part === 2) ? P.p2 : "", items: P.plan.map(s => s.q.id).join(" "), required, seconds: Math.round(r.seconds), valid, asr: r.asr, transcriptRaw: r.transcript, transcript: edited, edited: edited !== r.transcript, hintsOpened, m: { words: m.words, wpm: m.wpm, fillers: m.fillers, fillerRate: m.fillerRate, ttr: m.ttr, pauses: r.pauses, hintUsed: m.used.length, hintTotal: allHints.size }, self: sa, confidence: +conf, goal };
+        const sess = { id: "S" + Date.now(), time: Date.now(), week: P.week, mode: P.mode, p2timing: P.plan.some(s => s.part === 2) ? P.p2 : "", items: P.plan.map(s => s.q.id).join(" "), required, seconds: Math.round(r.seconds), valid, asr: r.asr, transcriptRaw: r.transcript, transcript: edited, edited: edited !== r.transcript, hintsOpened, qShown, m: { words: m.words, wpm: m.wpm, fillers: m.fillers, fillerRate: m.fillerRate, ttr: m.ttr, pauses: r.pauses, hintUsed: m.used.length, hintTotal: allHints.size }, self: sa, confidence: +conf, goal };
         S.sessions.push(sess); save();
         const aw = assignWeeks().list.find(x => x.s.id === sess.id);
         send("session", Object.assign({}, sess, { assignedWeek: aw ? aw.week : null, late: aw ? aw.late : false, code: S.user.code }));

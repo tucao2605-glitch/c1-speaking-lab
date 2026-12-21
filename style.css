@@ -50,3 +50,7 @@ table.weeks th,table.weeks td{border-bottom:1px solid var(--line);padding:7px 6p
 .crit small{display:block;color:var(--muted);font-weight:400}
 svg.chart{width:100%;height:auto;background:#fff}
 @media(max-width:600px){.timer{font-size:32px}.question{font-size:17px}main{padding:12px}}
+
+.qhidden{background:#f3f1ea;border:1px dashed #b9b29d;border-radius:10px;padding:14px;margin:8px 0;font-size:17px}
+.qlist{margin:8px 0 12px}.qlist ol{margin:6px 0 0 18px}.qlist li{margin:4px 0}
+button:disabled{opacity:.5;cursor:not-allowed}

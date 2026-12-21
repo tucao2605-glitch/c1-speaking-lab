@@ -6,7 +6,7 @@
 const SHEETS = {
   classes: ["classCode", "className", "startDate (yyyy-mm-dd)", "weeks", "perWeek"],
   roster: ["studentId", "fullName", "classCode", "pin"],
-  sessions: ["receivedAt", "studentId", "classCode", "researchCode", "sessionId", "time", "week(topic)", "assignedWeek", "late", "mode", "p2timing", "items", "requiredSec", "seconds", "valid", "asr", "words", "wpm", "fillers", "fillerRate", "ttr", "longPauses", "hintsOpened", "hintUsed", "hintTotal", "self_content", "self_coherence", "self_pronunciation", "self_vocabulary", "self_grammar", "self_total", "confidence", "goal", "transcriptEdited", "transcriptRaw", "transcript", "lecturerNote"],
+  sessions: ["receivedAt", "studentId", "classCode", "researchCode", "sessionId", "time", "week(topic)", "assignedWeek", "late", "mode", "p2timing", "items", "requiredSec", "seconds", "valid", "asr", "words", "wpm", "fillers", "fillerRate", "ttr", "longPauses", "hintsOpened", "questionsShown", "hintUsed", "hintTotal", "self_content", "self_coherence", "self_pronunciation", "self_vocabulary", "self_grammar", "self_total", "confidence", "goal", "transcriptEdited", "transcriptRaw", "transcript", "lecturerNote"],
   reflections: ["receivedAt", "studentId", "classCode", "researchCode", "reflectionId", "week", "q1_wentWell", "q2_difficult", "q3_numbers", "q4_nextWeek", "confidence", "time", "lecturerNote"],
   consent: ["receivedAt", "studentId", "classCode", "researchCode", "consent", "time"],
   summary: ["studentId", "fullName", "classCode", "validAttempts", "score(/10)", "lateWeeks", "reflections", "totalMinutes", "avgWpm", "avgFillerRate", "lastActivity", "consent"]
@@ -74,7 +74,7 @@ function doPost(e) {
       const ex = rows_("sessions").some(r => r[4] === b.id); if (ex) return json_({ ok: true, dup: true });
       const s = b.self || {}, m = b.m || {};
       const tot = ["content", "coherence", "pronunciation", "vocabulary", "grammar"].reduce((a, k) => a + (Number(s[k]) || 0), 0);
-      ss.getSheetByName("sessions").appendRow([now, u.studentId, u.classCode, b.code, b.id, b.time, b.week, b.assignedWeek, b.late, b.mode, b.p2timing, b.items, b.required, b.seconds, b.valid, b.asr, m.words, m.wpm, m.fillers, m.fillerRate, m.ttr, m.pauses, b.hintsOpened, m.hintUsed, m.hintTotal, s.content, s.coherence, s.pronunciation, s.vocabulary, s.grammar, tot, b.confidence, b.goal, b.edited, b.transcriptRaw, b.transcript, ""]);
+      ss.getSheetByName("sessions").appendRow([now, u.studentId, u.classCode, b.code, b.id, b.time, b.week, b.assignedWeek, b.late, b.mode, b.p2timing, b.items, b.required, b.seconds, b.valid, b.asr, m.words, m.wpm, m.fillers, m.fillerRate, m.ttr, m.pauses, b.hintsOpened, b.qShown, m.hintUsed, m.hintTotal, s.content, s.coherence, s.pronunciation, s.vocabulary, s.grammar, tot, b.confidence, b.goal, b.edited, b.transcriptRaw, b.transcript, ""]);
       return json_({ ok: true });
     }
     if (b.action === "reflection") {
