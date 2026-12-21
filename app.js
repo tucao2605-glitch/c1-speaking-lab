@@ -273,7 +273,7 @@
     app.innerHTML = `
       <div class="card"><h1>Hello${S.user.name ? ", " + esc(S.user.name) : ""}</h1>
         <p class="muted">${esc(S.user.className || S.user.classCode || "")} · Week ${cw} of ${nWeeks()}: ${esc(BANK.weeks[cw] || "")} · Research code: <b>${esc(S.user.code)}</b></p>
-        ${CFG.SURVEY_PRE_URL || post ? `<div class="okbox">${CFG.SURVEY_PRE_URL ? `<a class="btn small" target="_blank" rel="noopener" href="${esc(CFG.SURVEY_PRE_URL)}">Start-of-course survey</a>` : ""}${post ? `<a class="btn small" target="_blank" rel="noopener" href="${esc(CFG.SURVEY_POST_URL)}">End-of-course survey</a>` : ""} <span class="muted">Enter your research code <b>${esc(S.user.code)}</b> in the survey.</span></div>` : ""}
+        ${CFG.SURVEY_PRE_URL || post ? `<div class="okbox">${CFG.SURVEY_PRE_URL ? `<a class="btn small" target="_blank" rel="noopener" href="${esc(CFG.SURVEY_PRE_URL)}">Start-of-course survey</a>` : ""}${post ? `<a class="btn small" target="_blank" rel="noopener" href="${esc(CFG.SURVEY_POST_URL)}">End-of-course survey</a>` : ""} <span class="muted">About 5 minutes. Use the same student ID you log in with.</span></div>` : ""}
         <div class="stats" style="margin-top:12px">
           <div class="stat"><b>${n}/${CFG.TARGET}</b><span>valid attempts</span></div>
           <div class="stat"><b>${pts.toFixed(1)}/10</b><span>self-study score (0.5 per attempt)</span></div>
