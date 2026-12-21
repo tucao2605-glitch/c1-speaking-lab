@@ -505,7 +505,7 @@
     $("#chg").onclick = () => consentModal(true);
   }
 
-  function boot() { if (!S.user) return login(); $("#nav").classList.remove("hidden"); if (S.user.consent == null) consentModal(); else home(); }
+  function boot() { if (S.user && online() && !S.user.pin) { S.user = null; S.sessions = []; S.reflections = []; S.queue = []; save(); } if (!S.user) return login(); $("#nav").classList.remove("hidden"); if (S.user.consent == null) consentModal(); else home(); }
   window.addEventListener("online", flushQueue);
   boot();
 })();
