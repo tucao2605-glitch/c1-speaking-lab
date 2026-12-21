@@ -3,7 +3,7 @@ window.APP_CONFIG = {
   // Dán URL Web App của Google Apps Script vào đây. Để trống = chế độ thử (dữ liệu chỉ lưu trên máy).
   APPS_SCRIPT_URL: "",
   // Link khảo sát (Google Form). Để trống thì web không hiện nút khảo sát.
-  SURVEY_PRE_URL: "",   // khảo sát đầu kỳ
+  SURVEY_PRE_URL: "https://docs.google.com/forms/d/13xTyfiLwLJC_V8XvC40YHS3IiCz8u6AP4M8cIKTwq4s/viewform",   // khảo sát đầu kỳ
   SURVEY_POST_URL: "https://docs.google.com/forms/d/13Wzsxm4Dx3t6arDYNeS1i0HM0rPGhaj4GtFMIY48j8A/viewform",  // khảo sát cuối kỳ
   SURVEY_POST_FROM_WEEK: 10, // từ tuần này trở đi mới hiện khảo sát cuối kỳ
   // Mặc định khi chạy thử (khi có Apps Script, ngày bắt đầu lấy theo từng lớp trong tab classes)
