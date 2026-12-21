@@ -338,6 +338,13 @@
       <p><button class="btn red small" id="cancel">Cancel attempt</button></p></div>`;
     $("#cancel").onclick = async () => { if (confirmBox("Cancel this attempt? It will not be saved.")) { clearInterval(timer); if (TTS) speechSynthesis.cancel(); await stopRecording(); home(); } };
 
+    const canRedo = P.mode !== "full";
+    async function redo() {
+      clearInterval(timer); if (TTS) speechSynthesis.cancel();
+      await stopRecording();
+      toast("Starting again with the same questions. Only the attempt you save counts.");
+      runPractice(Object.assign({}, P, { retakes: (P.retakes || 0) + 1 }));
+    }
     function hintBox(step) {
       const h = hintsFor(step.part, step.part === 3 && P.card ? Object.assign({}, step.q, { week: P.card.week }) : step.q);
       h.vocab.forEach(v => allHints.add(v));
@@ -392,9 +399,10 @@
       $("#stage").innerHTML = `<div class="phase" id="ph">${listen ? "🔊 " + label + " · Listening…" : `<span class="rec-dot"></span>${label} · Speaking`}</div>${qArea}
         ${step.part === 2 && notes ? `<p class="muted">Your notes: ${esc(notes)}</p>` : ""}
         <div class="timer" id="tm">0:00</div><div class="muted">Target ${fmt(step.target)} · maximum ${fmt(step.limit)}</div>${hb}
-        <p><button class="btn" id="done">${idx + 1 < P.plan.length ? "Next question →" : "Finish"}</button></p>`;
+        <p><button class="btn" id="done">${idx + 1 < P.plan.length ? "Next question →" : "Finish"}</button>${canRedo ? ` <button class="btn ghost small" id="redo">↺ Start again</button>` : ""}</p>`;
       bindHint();
       $("#done").onclick = () => { if (TTS) speechSynthesis.cancel(); next(); };
+      if ($("#redo")) $("#redo").onclick = () => { if (confirmBox("Discard this attempt and start again with the same questions?")) redo(); };
       const speaking = () => { const ph = $("#ph"); if (ph) ph.innerHTML = `<span class="rec-dot"></span>${label} · Speaking`; };
       const tick = () => { if (tPaused) return; t++; const el = $("#tm"); if (!el) return; el.textContent = fmt(t); el.classList.toggle("warn", t >= step.limit - 10); if (t >= step.limit) next(); };
       if (listen) {
@@ -424,9 +432,11 @@
       const audioURL = URL.createObjectURL(r.blob);
       $("#stage").innerHTML = `<h2>Check your transcript</h2><p class="muted">The recogniser may mishear you. Correct obvious mistakes so the feedback is fairer – do not add things you did not say.</p>
         <audio controls src="${audioURL}" style="width:100%"></audio><p><a class="btn ghost small" href="${audioURL}" download="speaking_${esc(S.user.studentId)}_${Date.now()}.webm">Download my recording</a></p>
-        <textarea id="tx" style="min-height:140px">${esc(r.transcript)}</textarea><p><button class="btn" id="analyse">See feedback</button></p>`;
+        <textarea id="tx" style="min-height:140px">${esc(r.transcript)}</textarea><p><button class="btn" id="analyse">See feedback</button>${canRedo ? ` <button class="btn ghost" id="redo2">↺ Try again (same questions)</button>` : ""}</p>
+        ${canRedo ? `<p class="muted">Not happy with it? Listen, then try again as many times as you like. Only the attempt you save is logged and counted.</p>` : ""}`;
       $("#live").parentElement.classList.add("hidden");
       $("#analyse").onclick = () => results(r, $("#tx").value.trim(), audioURL);
+      if ($("#redo2")) $("#redo2").onclick = () => { toast("Starting again with the same questions."); runPractice(Object.assign({}, P, { retakes: (P.retakes || 0) + 1 })); };
     }
     function results(r, edited, audioURL) {
       const mainPart = P.mode === "full" ? 0 : +P.mode;
@@ -448,7 +458,8 @@
         ${crit.map(([k, n, d]) => `<div class="crit"><div><b>${n}</b><small>${d}</small></div><select id="sa_${k}">${["", "0", "0.5", "1", "1.5", "2"].map(v => `<option value="${v}">${v === "" ? "–" : v}</option>`).join("")}</select></div>`).join("")}
         <label>How confident did you feel during this attempt? (1–5)</label><select id="conf"><option value="">–</option>${[1, 2, 3, 4, 5].map(x => `<option>${x}</option>`).join("")}</select>
         <label>One goal for your next attempt</label><input id="goal" placeholder="e.g. Use two hint phrases and give an example for every answer">
-        <p><button class="btn" id="saveS">Save to my log</button></p>`;
+        <p><button class="btn" id="saveS">Save to my log</button>${canRedo ? ` <button class="btn ghost" id="redo3">↺ Try again instead (don't save)</button>` : ""}</p>`;
+      if ($("#redo3")) $("#redo3").onclick = () => runPractice(Object.assign({}, P, { retakes: (P.retakes || 0) + 1 }));
       $("#saveS").onclick = () => {
         const sa = {}; for (const [k] of crit) { const v = $("#sa_" + k).value; if (v === "") return toast("Please complete all five self-assessment scores."); sa[k] = +v; }
         const conf = $("#conf").value, goal = $("#goal").value.trim();
