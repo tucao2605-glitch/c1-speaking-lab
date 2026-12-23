@@ -133,7 +133,21 @@
     return v.find(x => /en[-_]GB/i.test(x.lang) && /google|natural|online/i.test(x.name)) || v.find(x => /en[-_]GB/i.test(x.lang)) || v.find(x => /^en/i.test(x.lang)) || null;
   }
   if (TTS) { speechSynthesis.getVoices(); speechSynthesis.onvoiceschanged = () => speechSynthesis.getVoices(); }
-  function say(text) {
+  let curAudio = null;
+  function stopSay() { if (curAudio) { curAudio.pause(); curAudio = null; } if (TTS) speechSynthesis.cancel(); }
+  function say(text, id) {
+    if (id) return new Promise(res => {
+      stopSay();
+      const a = new Audio("audio/q/" + encodeURIComponent(id) + ".mp3"); curAudio = a;
+      let done = false; const end = () => { if (!done) { done = true; clearTimeout(safety); res(); } };
+      const fail = () => { if (done) return; done = true; clearTimeout(safety); if (curAudio === a) curAudio = null; sayTTS(text).then(res); };
+      const safety = setTimeout(end, Math.max(8000, text.split(/\s+/).length * 800 + 4000));
+      a.onended = end; a.onerror = fail;
+      a.play().catch(fail);
+    });
+    return sayTTS(text);
+  }
+  function sayTTS(text) {
     return new Promise(res => {
       if (!TTS) return res();
       speechSynthesis.cancel();
@@ -336,11 +350,11 @@
     const parts = [...new Set(P.plan.map(s => s.part))];
     app.innerHTML = `<div class="card" id="stage"></div><div class="card"><div class="muted">Live transcript (for self-checking only)</div><div class="live" id="live">${S.settings.asr && SR ? "…" : "Speech-to-text is off or not supported in this browser. Your recording still counts."}</div>
       <p><button class="btn red small" id="cancel">Cancel attempt</button></p></div>`;
-    $("#cancel").onclick = async () => { if (confirmBox("Cancel this attempt? It will not be saved.")) { clearInterval(timer); if (TTS) speechSynthesis.cancel(); await stopRecording(); home(); } };
+    $("#cancel").onclick = async () => { if (confirmBox("Cancel this attempt? It will not be saved.")) { clearInterval(timer); stopSay(); await stopRecording(); home(); } };
 
     const canRedo = P.mode !== "full";
     async function redo() {
-      clearInterval(timer); if (TTS) speechSynthesis.cancel();
+      clearInterval(timer); stopSay();
       await stopRecording();
       toast("Starting again with the same questions. Only the attempt you save counts.");
       runPractice(Object.assign({}, P, { retakes: (P.retakes || 0) + 1 }));
@@ -418,7 +432,7 @@
         <div class="timer" id="tm">0:00</div><div class="muted">Target ${fmt(step.target)} · maximum ${fmt(step.limit)}</div>${hb}
         <p><button class="btn" id="done">${idx + 1 < P.plan.length ? "Next question →" : "Finish"}</button>${canRedo ? ` <button class="btn ghost small" id="redo">↺ Start again</button>` : ""}</p>`;
       bindHint();
-      $("#done").onclick = () => { if (TTS) speechSynthesis.cancel(); next(); };
+      $("#done").onclick = () => { stopSay(); next(); };
       if ($("#redo")) $("#redo").onclick = () => { if (confirmBox("Discard this attempt and start again with the same questions?")) redo(); };
       const speaking = () => { const ph = $("#ph"); if (ph) ph.innerHTML = `<span class="rec-dot"></span>${label} · Speaking`; };
       const tick = () => { if (tPaused) return; t++; const el = $("#tm"); if (!el) return; el.textContent = fmt(t); el.classList.toggle("warn", t >= step.limit - 10); if (t >= step.limit) next(); };
@@ -426,14 +440,14 @@
         const rb = $("#rep"), sb = $("#show"), db = $("#done");
         const busy = on => { [rb, sb, db].forEach(x => x && (x.disabled = on)); };
         if (sb) sb.onclick = () => { $("#qa").innerHTML = qHtml(step); qShown++; sb.remove(); };
-        busy(true); await say(step.q.text); busy(false);
+        busy(true); await say(step.q.text, step.q.id); busy(false);
         if (P.plan[idx] !== step) return;
         try { await startMic(); } catch (e) { return micFail(e); }
         rec.onUpdate = () => { $("#live").textContent = (rec.finals.join(" ") + " " + rec.interim).trim() || "…"; };
         speaking();
         rb.onclick = async () => {
           tPaused = true; pauseRecording(); busy(true); const ph = $("#ph"); if (ph) ph.innerHTML = `🔊 ${label} · Listening again… (timer paused)`;
-          await say(step.q.text);
+          await say(step.q.text, step.q.id);
           if (P.plan[idx] !== step) return;
           busy(false); resumeRecording(); speaking(); tPaused = false;
         };
