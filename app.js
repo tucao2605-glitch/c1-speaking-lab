@@ -462,7 +462,21 @@
       const valid = r.seconds >= CFG.MIN_RATIO * required;
       const hasP2 = P.plan.some(s => s.part === 2);
       const mtxt = hasP2 && P.card && ((window.MODELS || {})[P.card.id] || BANK.modelAnswers[P.card.id]);
-      const model = mtxt ? `<p class="muted">Sample answer, about 2–2½ minutes (≈280 words). The personal details are invented. For the 3–5 minute final exam, add a second example or a short reflection.</p>` + String(mtxt).split(/\n\n+/).map(par => `<p>${esc(par)}</p>`).join("") : "";
+      const hlData = hasP2 && P.card && (window.MODEL_HL || {})[P.card.id];
+      const markPar = par => {
+        if (!hlData) return esc(par);
+        const hits = [];
+        [["v", hlData.v], ["l", hlData.l], ["g", hlData.g]].forEach(([c, list]) => (list || []).forEach(ph => { const i = par.indexOf(ph); if (i >= 0) hits.push([i, i + ph.length, c]); }));
+        hits.sort((x, y) => x[0] - y[0] || (y[1] - y[0]) - (x[1] - x[0]));
+        let out = "", pos = 0;
+        for (const [a, b, c] of hits) { if (a < pos) continue; out += esc(par.slice(pos, a)) + `<mark class="hl hl-${c}">${esc(par.slice(a, b))}</mark>`; pos = b; }
+        return out + esc(par.slice(pos));
+      };
+      const legend = hlData ? `<div class="hl-legend"><label><input type="checkbox" id="hlOn" checked> Highlight useful language</label>
+          <span><mark class="hl hl-v">Vocabulary</mark> less common words &amp; collocations</span>
+          <span><mark class="hl hl-l">Linking</mark> organising and connecting ideas</span>
+          <span><mark class="hl hl-g">Grammar range</mark> complex structures (relative clauses, conditionals, past perfect, contrast)</span></div>` : "";
+      const model = mtxt ? `<p class="muted">Sample answer, about 2–2½ minutes (≈280 words). The personal details are invented. For the 3–5 minute final exam, add a second example or a short reflection.</p>${legend}<div id="modelText">` + String(mtxt).split(/\n\n+/).map(par => `<p>${markPar(par)}</p>`).join("") + `</div>` : "";
       const crit = [["content", "Content", "Answers every part of the question and develops ideas fully"], ["coherence", "Coherence & fluency", "Speaks at length, links ideas logically, little hesitation"], ["pronunciation", "Pronunciation", "Clear, natural stress and intonation; easy to understand"], ["vocabulary", "Vocabulary", "Wide, precise range incl. less common words and collocations"], ["grammar", "Grammar", "Varied complex structures, mostly error-free"]];
       const qList = `<details class="qlist" ${P.mode === "full" ? "open" : ""}><summary><b>${P.mode === "full" ? "The questions in this mock test" : "Questions in this attempt"}</b></summary><ol>${P.plan.map(s => `<li><span class="muted">Part ${s.part}:</span> ${esc(s.q.text)}${s.part === 2 && s.q.bullets ? `<ul>${s.q.bullets.map(b => `<li>${esc(b)}</li>`).join("")}</ul>` : ""}</li>`).join("")}</ol></details>`;
       $("#stage").innerHTML = `<h2>Feedback</h2>${qList}
@@ -479,6 +493,7 @@
         <label>One goal for your next attempt</label><input id="goal" placeholder="e.g. Use two hint phrases and give an example for every answer">
         <p><button class="btn" id="saveS">Save to my log</button>${canRedo ? ` <button class="btn ghost" id="redo3">↺ Try again instead (don't save)</button>` : ""}</p>`;
       if ($("#redo3")) $("#redo3").onclick = () => runPractice(Object.assign({}, P, { retakes: (P.retakes || 0) + 1 }));
+      if ($("#hlOn")) $("#hlOn").onchange = e => $("#modelText").classList.toggle("hl-off", !e.target.checked);
       $("#saveS").onclick = () => {
         const sa = {}; for (const [k] of crit) { const v = $("#sa_" + k).value; if (v === "") return toast("Please complete all five self-assessment scores."); sa[k] = +v; }
         const conf = $("#conf").value, goal = $("#goal").value.trim();
