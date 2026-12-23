@@ -209,6 +209,28 @@
 
   /* ---------- router ---------- */
   function go(view, arg) { window.scrollTo(0, 0); ({ home, history, settings, practice: practiceSetup }[view] || home)(arg); }
+  /* browser Back/Forward: each screen gets a history entry */
+  let curView = null, popping = false, leavePractice = null;
+  function mark(view) {
+    curView = view;
+    if (popping) return;
+    const st = history_.state;
+    if (!st || !st.view) history_.replaceState({ view }, "", "#" + view);
+    else if (st.view !== view) history_.pushState({ view }, "", "#" + view);
+  }
+  const history_ = window.history;
+  window.addEventListener("popstate", async e => {
+    const target = (e.state && e.state.view) || "home";
+    if (!S.user) return;
+    if (curView === "practice" && leavePractice) {
+      if (!confirmBox("Leave this attempt? It will not be saved.")) { history_.pushState({ view: "practice" }, "", "#practice"); return; }
+      await leavePractice(); leavePractice = null;
+    }
+    closeModal();
+    popping = true;
+    try { go(target === "practice" ? "home" : target); } finally { popping = false; }
+    if (target === "practice") history_.replaceState({ view: "home" }, "", "#home");
+  });
   document.addEventListener("click", e => {
     const b = e.target.closest("[data-go]"); if (b) { if (rec) return toast("Finish or cancel the current attempt first."); go(b.dataset.go); }
   });
@@ -267,6 +289,7 @@
 
   /* ---------- home ---------- */
   function home() {
+    mark("home"); leavePractice = null;
     $("#nav").classList.remove("hidden");
     const { n, pts } = score(); const cw = currentWeek(); const { list, filled } = assignWeeks();
     const lateWeeks = new Set(list.filter(x => x.late).map(x => x.week));
@@ -350,6 +373,8 @@
     const parts = [...new Set(P.plan.map(s => s.part))];
     app.innerHTML = `<div class="card" id="stage"></div><div class="card"><div class="muted">Live transcript (for self-checking only)</div><div class="live" id="live">${S.settings.asr && SR ? "…" : "Speech-to-text is off or not supported in this browser. Your recording still counts."}</div>
       <p><button class="btn red small" id="cancel">Cancel attempt</button></p></div>`;
+    mark("practice");
+    leavePractice = async () => { clearInterval(timer); stopSay(); await stopRecording(); };
     $("#cancel").onclick = async () => { if (confirmBox("Cancel this attempt? It will not be saved.")) { clearInterval(timer); stopSay(); await stopRecording(); home(); } };
 
     const canRedo = P.mode !== "full";
@@ -514,6 +539,7 @@
         if (!conf || goal.length < 5) return toast("Please add your confidence rating and one goal.");
         const sess = { id: "S" + Date.now(), time: Date.now(), week: P.week, mode: P.mode, p2timing: P.plan.some(s => s.part === 2) ? P.p2 : "", items: P.plan.map(s => s.q.id).join(" "), required, seconds: Math.round(r.seconds), valid, asr: r.asr, transcriptRaw: r.transcript, transcript: edited, edited: edited !== r.transcript, hintsOpened, ideasOpened, qShown, m: { words: m.words, wpm: m.wpm, fillers: m.fillers, fillerRate: m.fillerRate, ttr: m.ttr, pauses: r.pauses, hintUsed: m.used.length, hintTotal: allHints.size }, self: sa, confidence: +conf, goal };
         S.sessions.push(sess); save();
+        leavePractice = null;
         const aw = assignWeeks().list.find(x => x.s.id === sess.id);
         send("session", Object.assign({}, sess, { assignedWeek: aw ? aw.week : null, late: aw ? aw.late : false, code: S.user.code }));
         toast(valid ? `Saved. ${aw && aw.week ? "Counted for week " + aw.week + (aw.late ? " (late)" : "") : ""}` : "Saved (not counted: too short).");
@@ -525,6 +551,7 @@
 
   /* ---------- history ---------- */
   function history() {
+    mark("history");
     const ss = S.sessions.slice().sort((a, b) => a.time - b.time);
     const { list } = assignWeeks();
     const chart = series => {
@@ -555,6 +582,7 @@
 
   /* ---------- settings ---------- */
   function settings() {
+    mark("settings");
     app.innerHTML = `<div class="card"><h1>Settings</h1>
       <label><input type="checkbox" id="asr" style="width:auto" ${S.settings.asr ? "checked" : ""}> Use speech-to-text (transcript, speed and filler feedback)</label>
       <p class="muted">${SR ? "Supported in this browser." : "Not supported in this browser – please use Chrome or Edge."} When it is on, the browser may send audio to its speech recognition service. Turning it off does not affect your score.</p>
