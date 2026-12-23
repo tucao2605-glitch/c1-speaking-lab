@@ -6,7 +6,7 @@ for (const f of fs.readdirSync(dir).filter(f => f.endsWith(".json")).sort()) {
   const part = f.slice(0, 2);
   if (part === "hl") { Object.assign(hl, d); continue; }
   for (const [id, v] of Object.entries(d)) {
-    if (part === "p2") { out.p2[id] = v.s; if (v.m) models[id] = v.m; }
+    if (part === "p2") { out.p2[id] = v.s; if (v.m) models[id] = v.m; if (v.h) hl[id] = v.h; }
     else out[part][id] = v;
   }
 }
