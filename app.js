@@ -329,7 +329,7 @@
   }
 
   function runPractice(P) {
-    let idx = -1, timer = null, hintsOpened = 0, notes = "", qShown = 0, tPaused = false;
+    let idx = -1, timer = null, hintsOpened = 0, ideasOpened = 0, notes = "", qShown = 0, tPaused = false;
     const canShow = P.mode !== "full";
     const required = P.plan.reduce((a, s) => a + s.target, 0);
     const allHints = new Set();
@@ -348,11 +348,28 @@
     function hintBox(step) {
       const h = hintsFor(step.part, step.part === 3 && P.card ? Object.assign({}, step.q, { week: P.card.week }) : step.q);
       h.vocab.forEach(v => allHints.add(v));
-      return `<button class="btn ghost small" id="hbtn">Show hints</button><div class="hints hidden" id="hbox">
+      const ih = ideasHtml(step);
+      return `<button class="btn ghost small" id="hbtn">Show vocabulary</button>${ih ? ` <button class="btn ghost small" id="ibtn">💡 Answer ideas</button>` : ""}${ih ? `<div class="hints hidden" id="ibox"><b>Answer ideas</b>${ih}</div>` : ""}<div class="hints hidden" id="hbox">
         <b>Ideas &amp; vocabulary</b><div>${h.vocab.map(v => `<span class="chip">${esc(v)}</span>`).join("")}</div>
         <b>Sentence patterns${h.skill ? " · " + esc(h.skill.replace(/\s*\(U\d\)/, "")) : ""}</b><ul>${h.pat.map(p => `<li>${esc(p)}</li>`).join("")}</ul></div>`;
     }
-    function bindHint() { const b = $("#hbtn"); if (b) b.onclick = () => { $("#hbox").classList.toggle("hidden"); hintsOpened++; }; }
+    function ideasHtml(step) {
+      const I = window.IDEAS || {}, id = step.q.id;
+      const opt = o => `<li><b>${esc(o[0])}</b> – ${esc(o[1])}${o[2] ? `<br><span class="muted">e.g. ${esc(o[2])}</span>` : ""}</li>`;
+      if (step.part === 2) {
+        const st = (I.p2 || {})[id]; if (!st) return "";
+        const bl = step.q.bullets || [];
+        return `<p class="muted">Pick ONE story and make it your own – change the details to fit your life.</p>` + st.map((x, i) => `<div class="idea"><b>Option ${i + 1}: ${esc(x[0])}</b><ul>${x[1].map((t, j) => `<li>${bl[j] ? `<span class="muted">${esc(bl[j].replace(/^and explain /, "explain ").replace(/[.\s]+$/, ""))}:</span> ` : ""}${esc(t)}</li>`).join("")}</ul></div>`).join("") +
+          `<p class="muted"><b>Shape your talk:</b> 1) say what/who you will talk about → 2) background (when, where, who) → 3) the main details, with one specific example → 4) feelings and why it matters to you.</p>`;
+      }
+      const o = (I["p" + step.part] || {})[id]; if (!o) return "";
+      return `<p class="muted">Choose one direction, then add a reason and an example from your own life. Use keywords – do not read out sentences.</p><ul>${o.map(opt).join("")}</ul>` +
+        (step.part === 3 ? `<p class="muted">Stronger answer: state your view → explain why → give an example → add a contrast or condition (“However, …”, “It depends on …”).</p>` : `<p class="muted">Aim for 2–3 sentences: answer → reason → example.</p>`);
+    }
+    function bindHint() {
+      const b = $("#hbtn"); if (b) b.onclick = () => { $("#hbox").classList.toggle("hidden"); hintsOpened++; };
+      const c = $("#ibtn"); if (c) c.onclick = () => { $("#ibox").classList.toggle("hidden"); hintsOpened++; ideasOpened++; };
+    }
     function qHtml(step) {
       const q = step.q;
       if (step.part === 2) return `<div class="cue"><div class="question">${esc(q.text)}</div><div>You should say:<ul>${(q.bullets || []).map(b => `<li>${esc(b)}</li>`).join("")}</ul></div></div>`;
@@ -367,7 +384,7 @@
         if (rec) pauseRecording();
         let left = step.prep;
         st.innerHTML = `<div class="phase">${label} · Preparation</div>${qHtml(step)}<div class="timer" id="tm">${fmt(left)}</div>
-          <label>Notes (keywords only)</label><textarea id="notes"></textarea>${hintBox(step)}<p><button class="btn" id="startTalk">Start speaking now</button></p>`;
+          <label>Notes (keywords only)</label><textarea id="notes"></textarea>${P.mode === "full" ? "" : hintBox(step)}<p><button class="btn" id="startTalk">Start speaking now</button></p>`;
         bindHint();
         const startTalk = () => { notes = $("#notes").value; speak(step, label); };
         $("#startTalk").onclick = startTalk;
@@ -379,7 +396,7 @@
         st.innerHTML = listenFirst
           ? `<div class="phase">${label}</div><div class="qhidden">🎧 You will <b>hear</b> each question instead of reading it, as in a real speaking test.${canShow ? " If you need to, you can show the question on screen after listening." : " In the mock test the questions stay hidden until you finish."}</div>
             <p class="muted">Turn your volume up. Press Start: the question is read aloud, then the microphone turns on and the timer starts. Headphones help stop the question being picked up by the microphone.</p>${P.mode === "full" ? "" : hintBox(step)}<p><button class="btn" id="startTalk">▶ Start</button></p>`
-          : `<div class="phase">${label}</div>${qHtml(step)}${hintBox(step)}<p><button class="btn" id="startTalk">🎙 Start speaking</button></p><p class="muted">The microphone starts when you press the button. Answer as you would in the exam.</p>`;
+          : `<div class="phase">${label}</div>${qHtml(step)}${P.mode === "full" ? "" : hintBox(step)}<p><button class="btn" id="startTalk">🎙 Start speaking</button></p><p class="muted">The microphone starts when you press the button. Answer as you would in the exam.</p>`;
         bindHint(); $("#startTalk").onclick = () => speak(step, label);
       } else speak(step, label);
     }
@@ -391,7 +408,7 @@
       if (listen) { if (rec) pauseRecording(); }
       else { try { await startMic(); } catch (e) { return micFail(e); } }
       let t = 0; tPaused = false;
-      const hb = step.part === 2 ? `<button class="btn ghost small" id="hbtn">Show hints</button><div class="hints hidden" id="hbox">${$("#hbox") ? $("#hbox").innerHTML : ""}</div>` : (P.mode === "full" ? "" : hintBox(step));
+      const hb = P.mode === "full" ? "" : hintBox(step);
       const qArea = listen
         ? `<div id="qa"><div class="qhidden">🎧 Question ${P.plan.filter((s, i) => i <= idx && s.part === step.part).length} – listen carefully</div></div>
            <p><button class="btn ghost small" id="rep">🔊 Listen again</button> ${canShow ? `<button class="btn ghost small" id="show">👁 Show question</button>` : ""}</p>`
@@ -443,7 +460,9 @@
       const m = analyse(edited, r.seconds, required, [...allHints]);
       const fb = feedback(m, mainPart, r.asr && edited.length > 0, r.pauses);
       const valid = r.seconds >= CFG.MIN_RATIO * required;
-      const model = P.card && BANK.modelAnswers[P.card.id];
+      const hasP2 = P.plan.some(s => s.part === 2);
+      const mtxt = hasP2 && P.card && ((window.MODELS || {})[P.card.id] || BANK.modelAnswers[P.card.id]);
+      const model = mtxt ? `<p class="muted">Sample answer, about 2–2½ minutes (≈280 words). The personal details are invented. For the 3–5 minute final exam, add a second example or a short reflection.</p>` + String(mtxt).split(/\n\n+/).map(par => `<p>${esc(par)}</p>`).join("") : "";
       const crit = [["content", "Content", "Answers every part of the question and develops ideas fully"], ["coherence", "Coherence & fluency", "Speaks at length, links ideas logically, little hesitation"], ["pronunciation", "Pronunciation", "Clear, natural stress and intonation; easy to understand"], ["vocabulary", "Vocabulary", "Wide, precise range incl. less common words and collocations"], ["grammar", "Grammar", "Varied complex structures, mostly error-free"]];
       const qList = `<details class="qlist" ${P.mode === "full" ? "open" : ""}><summary><b>${P.mode === "full" ? "The questions in this mock test" : "Questions in this attempt"}</b></summary><ol>${P.plan.map(s => `<li><span class="muted">Part ${s.part}:</span> ${esc(s.q.text)}${s.part === 2 && s.q.bullets ? `<ul>${s.q.bullets.map(b => `<li>${esc(b)}</li>`).join("")}</ul>` : ""}</li>`).join("")}</ol></details>`;
       $("#stage").innerHTML = `<h2>Feedback</h2>${qList}
@@ -453,7 +472,7 @@
         <div class="${valid ? "okbox" : "warnbox"}" style="margin-top:10px">${valid ? "This attempt counts towards your 20 attempts." : "This attempt is too short to count, but you can still save it for your own record."}</div>
         <ul class="fb">${fb.map(([k, t]) => `<li>${k === "ok" ? "✅" : k === "bad" ? "⛔" : k === "warn" ? "⚠️" : "💡"} ${esc(t)}</li>`).join("")}</ul>
         ${allHints.size ? `<h3>Hint phrases</h3><div>${[...allHints].map(h => `<span class="chip ${m.used.includes(h) ? "used" : ""}">${esc(h)}</span>`).join("")}</div>` : ""}
-        ${P.card ? `<h3>Model answer</h3>${model ? `<details><summary>Show a C1 model answer for this cue card (compare it with your transcript)</summary><div class="hints">${model}</div></details>` : `<p class="muted">A model answer for this cue card will be added soon.</p>`}` : ""}
+        ${hasP2 ? `<h3>Model answer</h3>${model ? `<details><summary>Show a C1 model answer for this cue card (compare it with your transcript)</summary><div class="hints">${model}</div></details>` : `<p class="muted">A model answer for this cue card will be added soon.</p>`}` : ""}
         <h2 style="margin-top:18px">Self-assessment</h2><p class="muted">Score yourself on the five criteria of the final-exam rubric (0–2 each). Listen to your recording first.</p>
         ${crit.map(([k, n, d]) => `<div class="crit"><div><b>${n}</b><small>${d}</small></div><select id="sa_${k}">${["", "0", "0.5", "1", "1.5", "2"].map(v => `<option value="${v}">${v === "" ? "–" : v}</option>`).join("")}</select></div>`).join("")}
         <label>How confident did you feel during this attempt? (1–5)</label><select id="conf"><option value="">–</option>${[1, 2, 3, 4, 5].map(x => `<option>${x}</option>`).join("")}</select>
@@ -464,7 +483,7 @@
         const sa = {}; for (const [k] of crit) { const v = $("#sa_" + k).value; if (v === "") return toast("Please complete all five self-assessment scores."); sa[k] = +v; }
         const conf = $("#conf").value, goal = $("#goal").value.trim();
         if (!conf || goal.length < 5) return toast("Please add your confidence rating and one goal.");
-        const sess = { id: "S" + Date.now(), time: Date.now(), week: P.week, mode: P.mode, p2timing: P.plan.some(s => s.part === 2) ? P.p2 : "", items: P.plan.map(s => s.q.id).join(" "), required, seconds: Math.round(r.seconds), valid, asr: r.asr, transcriptRaw: r.transcript, transcript: edited, edited: edited !== r.transcript, hintsOpened, qShown, m: { words: m.words, wpm: m.wpm, fillers: m.fillers, fillerRate: m.fillerRate, ttr: m.ttr, pauses: r.pauses, hintUsed: m.used.length, hintTotal: allHints.size }, self: sa, confidence: +conf, goal };
+        const sess = { id: "S" + Date.now(), time: Date.now(), week: P.week, mode: P.mode, p2timing: P.plan.some(s => s.part === 2) ? P.p2 : "", items: P.plan.map(s => s.q.id).join(" "), required, seconds: Math.round(r.seconds), valid, asr: r.asr, transcriptRaw: r.transcript, transcript: edited, edited: edited !== r.transcript, hintsOpened, ideasOpened, qShown, m: { words: m.words, wpm: m.wpm, fillers: m.fillers, fillerRate: m.fillerRate, ttr: m.ttr, pauses: r.pauses, hintUsed: m.used.length, hintTotal: allHints.size }, self: sa, confidence: +conf, goal };
         S.sessions.push(sess); save();
         const aw = assignWeeks().list.find(x => x.s.id === sess.id);
         send("session", Object.assign({}, sess, { assignedWeek: aw ? aw.week : null, late: aw ? aw.late : false, code: S.user.code }));
